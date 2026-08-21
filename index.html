@@ -474,4 +474,43 @@ async function onBuildIndex() {
   const btn = document.getElementById("buildIndexBtn");
   const track = document.getElementById("progressTrack");
   const fill = document.getElementById("progressFill");
-  con
+  const statusEl = document.getElementById("indexStatus");
+  btn.disabled = true;
+  track.style.display = "block";
+  try {
+    const result = await buildSmartMoneyIndex((done, total, msg) => {
+      statusEl.textContent = msg;
+      fill.style.width = total ? `${Math.round((done / total) * 100)}%` : "0%";
+    });
+    state.smartMoneyIndex = result;
+    await storageSet("smart_money_index", result);
+    updateIndexStatus();
+    runSearchAndRender(document.getElementById("searchInput").value);
+  } catch (e) {
+    statusEl.textContent = `Couldn't build index: ${e.message}`;
+  } finally {
+    btn.disabled = false;
+    track.style.display = "none";
+  }
+}
+
+document.getElementById("searchBtn").addEventListener("click", doSearch);
+document.getElementById("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+document.getElementById("buildIndexBtn").addEventListener("click", onBuildIndex);
+document.getElementById("sortSelect").addEventListener("change", (e) => {
+  state.sortBy = e.target.value;
+  runSearchAndRender(document.getElementById("searchInput").value);
+});
+document.querySelectorAll(".chip").forEach(chip => {
+  chip.addEventListener("click", () => {
+    document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+    chip.classList.add("active");
+    state.activeFilter = chip.dataset.filter;
+    runSearchAndRender(document.getElementById("searchInput").value);
+  });
+});
+
+loadCachedIndexIfFresh();
+</script>
+</body>
+</html>
