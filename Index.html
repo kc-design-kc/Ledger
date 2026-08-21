@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover" />
+<title>Ledger — opportunity search</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#0B1220;
+    --ink-2:#111B2E;
+    --ink-3:#182746;
+    --hairline:#243252;
+    --paper:#EDEBE3;
+    --paper-dim:#B8BCC8;
+    --brass:#C9A227;
+    --brass-dim:#8A7220;
+    --teal:#3FA796;
+    --teal-dim:#2A6F64;
+    --red:#C4573F;
+    --radius:14px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; background:var(--ink); color:var(--paper); font-family:'Inter',sans-serif;}
+  body{
+    padding-bottom:40px;
+    min-height:100vh;
+    background:
+      radial-gradient(1200px 600px at 50% -200px, rgba(201,162,39,0.08), transparent 60%),
+      var(--ink);
+  }
+  h1,h2,h3{font-family:'Space Grotesk',sans-serif; margin:0;}
+  .mono{font-family:'IBM Plex Mono',monospace;}
+
+  header{
+    position:sticky; top:0; z-index:20;
+    background:rgba(11,18,32,0.92);
+    backdrop-filter:blur(10px);
+    border-bottom:1px solid var(--hairline);
+    padding:16px 16px 12px;
+  }
+  .brand{display:flex; align-items:baseline; gap:8px; margin-bottom:2px;}
+  .brand .mark{width:9px; height:9px; border-radius:50%; background:var(--brass); display:inline-block; box-shadow:0 0 10px rgba(201,162,39,0.7);}
+  .brand h1{font-size:20px; letter-spacing:-0.01em;}
+  .tagline{color:var(--paper-dim); font-size:12.5px; margin:0 0 14px; line-height:1.4;}
+
+  .searchbar{
+    display:flex; gap:8px; align-items:center;
+    background:var(--ink-2); border:1px solid var(--hairline); border-radius:12px;
+    padding:10px 12px;
+  }
+  .searchbar input{
+    flex:1; background:none; border:none; outline:none; color:var(--paper);
+    font-family:'IBM Plex Mono',monospace; font-size:15px;
+  }
+  .searchbar input::placeholder{color:#5A6478;}
+  .searchbar button{
+    background:var(--brass); color:var(--ink); border:none; border-radius:8px;
+    padding:8px 14px; font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:13px;
+    cursor:pointer;
+  }
+  .searchbar button:active{transform:scale(0.97);}
+
+  .chips{display:flex; gap:7px; overflow-x:auto; padding:12px 2px 2px; scrollbar-width:none;}
+  .chips::-webkit-scrollbar{display:none;}
+  .chip{
+    flex:0 0 auto; padding:6px 12px; border-radius:20px; border:1px solid var(--hairline);
+    background:var(--ink-2); color:var(--paper-dim); font-size:12.5px; font-family:'Inter',sans-serif;
+    white-space:nowrap; cursor:pointer; user-select:none;
+  }
+  .chip.active{background:rgba(201,162,39,0.14); border-color:var(--brass-dim); color:var(--brass);}
+
+  main{padding:16px;}
+
+  .index-bar{
+    display:flex; justify-content:space-between; align-items:center; gap:10px;
+    background:var(--ink-2); border:1px solid var(--hairline); border-radius:12px;
+    padding:11px 13px; margin-bottom:16px; font-size:12.5px; color:var(--paper-dim);
+  }
+  .index-bar button{
+    background:none; border:1px solid var(--teal-dim); color:var(--teal);
+    border-radius:8px; padding:6px 10px; font-size:12px; font-family:'Inter',sans-serif;
+    cursor:pointer; white-space:nowrap;
+  }
+  .index-bar button:disabled{opacity:0.5;}
+  .progress-track{height:3px; background:var(--hairline); border-radius:2px; margin-top:8px; overflow:hidden;}
+  .progress-fill{height:100%; background:var(--teal); width:0%; transition:width 0.25s ease;}
+
+  .sort-row{display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;}
+  .result-count{font-size:12px; color:var(--paper-dim); font-family:'IBM Plex Mono',monospace;}
+  select#sortSelect{
+    background:var(--ink-2); color:var(--paper); border:1px solid var(--hairline);
+    border-radius:8px; padding:6px 8px; font-size:12.5px; font-family:'Inter',sans-serif;
+  }
+
+  .card{
+    background:linear-gradient(180deg, var(--ink-2), var(--ink-3));
+    border:1px solid var(--hairline); border-radius:var(--radius);
+    padding:14px 14px 12px; margin-bottom:12px;
+    position:relative; overflow:hidden;
+  }
+  .card::before{
+    content:''; position:absolute; left:0; top:0; bottom:0; width:3px;
+    background:var(--hairline);
+  }
+  .card.has-smart::before{background:var(--teal);}
+  .card.has-model::before{background:var(--brass);}
+  .card.has-both::before{background:linear-gradient(180deg, var(--teal), var(--brass));}
+
+  .card-q{font-size:14.5px; line-height:1.4; margin-bottom:10px; padding-right:2px;}
+  .card-row{display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;}
+  .price-tag{
+    font-family:'IBM Plex Mono',monospace; font-size:19px; font-weight:600; color:var(--paper);
+  }
+  .price-tag .cents{font-size:12px; color:var(--paper-dim); font-weight:400; margin-left:2px;}
+  .meta{display:flex; gap:12px; font-size:11.5px; color:var(--paper-dim); font-family:'IBM Plex Mono',monospace;}
+  .badges{display:flex; gap:6px; margin-top:10px; flex-wrap:wrap;}
+  .badge{
+    font-size:11px; padding:3px 8px; border-radius:20px; font-family:'Inter',sans-serif;
+    display:flex; align-items:center; gap:4px;
+  }
+  .badge.smart{background:rgba(63,167,150,0.15); color:var(--teal); border:1px solid var(--teal-dim);}
+  .badge.model{background:rgba(201,162,39,0.15); color:var(--brass); border:1px solid var(--brass-dim);}
+  .badge.closing{background:rgba(196,87,63,0.13); color:#E08A76; border:1px solid rgba(196,87,63,0.4);}
+  .card-link{
+    display:inline-block; margin-top:11px; font-size:12px; color:var(--paper-dim);
+    text-decoration:none; border-bottom:1px dotted var(--paper-dim);
+  }
+
+  .empty, .error, .loading{
+    text-align:center; padding:50px 20px; color:var(--paper-dim); font-size:13.5px; line-height:1.6;
+  }
+  .error{color:#E08A76;}
+  .loading .dot{display:inline-block; width:6px; height:6px; border-radius:50%; background:var(--brass); margin:0 2px; animation:pulse 1.2s infinite ease-in-out;}
+  .loading .dot:nth-child(2){animation-delay:0.15s;} .loading .dot:nth-child(3){animation-delay:0.3s;}
+  @keyframes pulse{0%,80%,100%{opacity:0.25;} 40%{opacity:1;}}
+
+  @media (prefers-reduced-motion: reduce){
+    .progress-fill{transition:none;} .loading .dot{animation:none;}
+  }
+
+  footer{padding:18px 16px 6px; text-align:center; color:#4B5468; font-size:11px; line-height:1.6;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="mark"></span><h1>Ledger</h1></div>
+  <p class="tagline">Search every open Polymarket market. See where smart money's already moved, and where your model sees an edge.</p>
+  <div class="searchbar">
+    <input id="searchInput" type="text" placeholder="Search markets — e.g. election, bitcoin, dota" autocomplete="off" />
+    <button id="searchBtn">Search</button>
+  </div>
+  <div class="chips" id="chipRow">
+    <div class="chip active" data-filter="all">All</div>
+    <div class="chip" data-filter="band">25–50¢</div>
+    <div class="chip" data-filter="smart">Smart money</div>
+    <div class="chip" data-filter="liquid">High liquidity</div>
+    <div class="chip" data-filter="closing">Closing soon</div>
+  </div>
+</header>
+
+<main>
+  <div class="index-bar">
+    <div style="flex:1;">
+      <div id="indexStatus">Smart-money index: not built yet</div>
+      <div class="progress-track" id="progressTrack" style="display:none;"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <button id="buildIndexBtn">Build index</button>
+  </div>
+
+  <div class="sort-row">
+    <span class="result-count" id="resultCount"></span>
+    <select id="sortSelect">
+      <option value="opportunity">Sort: Opportunity</option>
+      <option value="liquidity">Sort: Liquidity</option>
+      <option value="closing">Sort: Closing soon</option>
+    </select>
+  </div>
+
+  <div id="results">
+    <div class="empty">Type a search above, or tap Search with an empty box to browse everything, sorted by opportunity.</div>
+  </div>
+</main>
+
+<footer>
+  Runs entirely in your browser — no server, no bot. Prices from Polymarket's<br/>
+  public API. Not financial advice. Verify before acting on anything shown here.
+</footer>
+
+<script>
+const GAMMA_URL = "https://gamma-api.polymarket.com";
+const DATA_URL = "https://data-api.polymarket.com";
+const LOOKBACK_DAYS = 10;
+const MIN_TRADES_FOR_RANKING = 5;
+const LEADERBOARD_SIZE = 25;
+const SCORE_WEIGHTS = { pnl: 0.5, winRate: 0.3, consistency: 0.2 };
+const INDEX_MAX_WALLET_SCANS = 40;
+const INDEX_STALE_HOURS = 12;
+
+let state = {
+  rawMarkets: [],
+  rawMarketsFetchedAt: 0,
+  smartMoneyIndex: null,
+  activeFilter: "all",
+  sortBy: "opportunity",
+};
+
+async function storageGet(key) {
+  try {
+    const r = await window.storage.get(key, false);
+    return r ? JSON.parse(r.value) : null;
+  } catch (e) { return null; }
+}
+async function storageSet(key, value) {
+  try { await window.storage.set(key, JSON.stringify(value), false); } catch (e) {}
+}
+
+function centsLabel(price) {
+  if (price === null || price === undefined) return "—";
+  return Math.round(price * 100) + "¢";
+}
+function fmtLiquidity(v) {
+  const n = Number(v) || 0;
+  if (n >= 1000) return "$" + (n / 1000).toFixed(1) + "k liq";
+  return "$" + n.toFixed(0) + " liq";
+}
+function timeUntil(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return null;
+  const diffMs = d.getTime() - Date.now();
+  const past = diffMs <= 0;
+  const abs = Math.abs(diffMs);
+  const days = Math.floor(abs / 86400000);
+  const hours = Math.floor((abs % 86400000) / 3600000);
+  const mins = Math.floor((abs % 3600000) / 60000);
+  let label;
+  if (days > 0) label = `${days}d ${hours}h`;
+  else if (hours > 0) label = `${hours}h ${mins}m`;
+  else label = `${mins}m`;
+  return past ? `closed ${label} ago` : `closes in ${label}`;
+}
+function hoursUntil(iso) {
+  if (!iso) return Infinity;
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return Infinity;
+  return (d.getTime() - Date.now()) / 3600000;
+}
+
+async function fetchActiveMarkets(limit = 400) {
+  const url = `${GAMMA_URL}/markets?active=true&closed=false&limit=${limit}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Gamma API returned ${res.status}`);
+  return res.json();
+}
+async function fetchRecentTrades(limit = 500, offset = 0) {
+  const url = `${DATA_URL}/trades?limit=${limit}&offset=${offset}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Data API returned ${res.status}`);
+  return res.json();
+}
+async function fetchWalletTrades(wallet, limit = 300) {
+  const url = `${DATA_URL}/trades?user=${wallet}&limit=${limit}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Data API returned ${res.status}`);
+  return res.json();
+}
+function parseTrade(raw) {
+  return {
+    wallet: raw.proxyWallet || raw.user,
+    marketId: raw.conditionId || raw.market,
+    outcome: raw.outcome,
+    side: (raw.side || "").toUpperCase(),
+    price: parseFloat(raw.price || 0),
+    sizeUsd: parseFloat(raw.size || 0),
+    timestamp: raw.timestamp,
+  };
+}
+
+function fifoRealizedPnl(trades) {
+  const lots = {};
+  const realized = [];
+  const sorted = [...trades].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  for (const t of sorted) {
+    const key = t.marketId + "|" + t.outcome;
+    if (t.side === "BUY") {
+      if (!lots[key]) lots[key] = [];
+      lots[key].push([t.price, t.sizeUsd]);
+    } else if (t.side === "SELL") {
+      let remaining = t.sizeUsd;
+      const queue = lots[key] || [];
+      while (remaining > 0 && queue.length) {
+        const [lotPrice, lotSize] = queue[0];
+        const matched = Math.min(remaining, lotSize);
+        const pnl = (t.price - lotPrice) * matched;
+        const date = t.timestamp ? new Date(t.timestamp * 1000).toISOString().slice(0, 10) : null;
+        realized.push({ pnl, date });
+        const newLotSize = lotSize - matched;
+        remaining -= matched;
+        if (newLotSize <= 0) queue.shift(); else queue[0][1] = newLotSize;
+      }
+    }
+  }
+  return realized;
+}
+function scoreWallet(realized) {
+  if (!realized.length) return null;
+  const totalPnl = realized.reduce((s, r) => s + r.pnl, 0);
+  const wins = realized.filter(r => r.pnl > 0).length;
+  const winRate = wins / realized.length;
+  const activeDays = new Set(realized.map(r => r.date).filter(Boolean)).size;
+  const consistency = Math.min(activeDays / LOOKBACK_DAYS, 1.0);
+  return { realizedPnl: totalPnl, winRate, consistency, tradeCount: realized.length };
+}
+
+async function buildSmartMoneyIndex(onProgress) {
+  onProgress(0, 1, "Discovering active wallets...");
+  const recent = await fetchRecentTrades(500, 0);
+  const wallets = [...new Set(recent.map(t => t.proxyWallet || t.user).filter(Boolean))].slice(0, INDEX_MAX_WALLET_SCANS);
+  const cutoffTs = Date.now() / 1000 - LOOKBACK_DAYS * 86400;
+  const scored = [];
+  for (let i = 0; i < wallets.length; i++) {
+    onProgress(i, wallets.length, `Scoring wallet ${i + 1}/${wallets.length}...`);
+    let trades;
+    try {
+      trades = (await fetchWalletTrades(wallets[i], 300)).map(parseTrade);
+    } catch (e) { continue; }
+    trades = trades.filter(t => (t.timestamp || 0) >= cutoffTs);
+    if (trades.length < MIN_TRADES_FOR_RANKING) continue;
+    const realized = fifoRealizedPnl(trades);
+    const stats = scoreWallet(realized);
+    if (stats) {
+      const recentMarketIds = [...new Set(trades.map(t => t.marketId).filter(Boolean))].slice(0, 15);
+      scored.push({ wallet: wallets[i], ...stats, recentMarketIds });
+    }
+  }
+  const maxPnl = Math.max(1, ...scored.map(s => s.realizedPnl));
+  for (const s of scored) {
+    const pnlNorm = Math.min(1, Math.max(0, s.realizedPnl) / maxPnl);
+    s.score = SCORE_WEIGHTS.pnl * pnlNorm + SCORE_WEIGHTS.winRate * s.winRate + SCORE_WEIGHTS.consistency * s.consistency;
+  }
+  scored.sort((a, b) => b.score - a.score);
+  const top = scored.slice(0, LEADERBOARD_SIZE);
+  const marketIndex = {};
+  for (const w of top) {
+    for (const mid of w.recentMarketIds) {
+      if (!marketIndex[mid]) marketIndex[mid] = [];
+      marketIndex[mid].push({ wallet: w.wallet, score: w.score });
+    }
+  }
+  return { marketIndex, wallets: top, builtAt: Date.now() };
+}
+
+function passesChipFilter(market, filter, smartHit) {
+  const price = getYesPrice(market);
+  if (filter === "band") return price !== null && price >= 0.25 && price <= 0.50;
+  if (filter === "smart") return !!smartHit;
+  if (filter === "liquid") return (parseFloat(market.liquidity) || 0) >= 5000;
+  if (filter === "closing") return hoursUntil(market.endDate) <= 48;
+  return true;
+}
+function getYesPrice(market) {
+  try {
+    const prices = market.outcomePrices;
+    if (Array.isArray(prices) && prices.length) return parseFloat(prices[0]);
+    if (typeof prices === "string") { const arr = JSON.parse(prices); return parseFloat(arr[0]); }
+  } catch (e) {}
+  return null;
+}
+function computeOpportunityScore(market, smartHit) {
+  const liquidity = parseFloat(market.liquidity) || 0;
+  const liqNorm = Math.min(1, liquidity / 20000);
+  const smartScore = smartHit ? Math.max(...smartHit.map(s => s.score)) : 0;
+  return smartScore * 0.75 + liqNorm * 0.25;
+}
+
+function runSearchAndRender(query) {
+  const q = (query || "").trim().toLowerCase();
+  const idx = state.smartMoneyIndex ? state.smartMoneyIndex.marketIndex : {};
+  let matches = state.rawMarkets.filter(m => {
+    if (!q) return true;
+    return (m.question || "").toLowerCase().includes(q);
+  });
+  matches = matches.map(m => {
+    const mid = m.conditionId || m.id;
+    const smartHit = idx[mid] || null;
+    return { market: m, smartHit, opportunityScore: computeOpportunityScore(m, smartHit) };
+  });
+  matches = matches.filter(x => passesChipFilter(x.market, state.activeFilter, x.smartHit));
+  if (state.sortBy === "liquidity") {
+    matches.sort((a, b) => (parseFloat(b.market.liquidity) || 0) - (parseFloat(a.market.liquidity) || 0));
+  } else if (state.sortBy === "closing") {
+    matches.sort((a, b) => hoursUntil(a.market.endDate) - hoursUntil(b.market.endDate));
+  } else {
+    matches.sort((a, b) => b.opportunityScore - a.opportunityScore);
+  }
+  renderResults(matches.slice(0, 40));
+}
+
+function renderResults(items) {
+  const el = document.getElementById("results");
+  document.getElementById("resultCount").textContent = items.length ? `${items.length} result${items.length === 1 ? "" : "s"}` : "";
+  if (!items.length) {
+    el.innerHTML = `<div class="empty">No markets match that search right now. Try a broader keyword or clear the filters above.</div>`;
+    return;
+  }
+  el.innerHTML = items.map(({ market, smartHit }) => {
+    const price = getYesPrice(market);
+    const closeLabel = timeUntil(market.endDate);
+    const hoursLeft = hoursUntil(market.endDate);
+    const hasSmart = !!smartHit;
+    const cardClass = hasSmart ? "has-smart" : "";
+    const slug = market.slug || market.marketSlug;
+    const link = slug ? `https://polymarket.com/event/${slug}` : "https://polymarket.com";
+    return `
+      <div class="card ${cardClass}">
+        <div class="card-q">${escapeHtml(market.question || "Untitled market")}</div>
+        <div class="card-row">
+          <div class="price-tag">${centsLabel(price)}<span class="cents">YES</span></div>
+          <div class="meta">
+            <span>${fmtLiquidity(market.liquidity)}</span>
+            ${closeLabel ? `<span>${closeLabel}</span>` : ""}
+          </div>
+        </div>
+        <div class="badges">
+          ${hasSmart ? `<span class="badge smart">🔷 ${smartHit.length} top wallet${smartHit.length > 1 ? "s" : ""} active</span>` : ""}
+          ${hoursLeft <= 24 && hoursLeft > 0 ? `<span class="badge closing">⏱ closing soon</span>` : ""}
+        </div>
+        <a class="card-link" href="${link}" target="_blank" rel="noopener">View on Polymarket →</a>
+      </div>`;
+  }).join("");
+}
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+async function doSearch() {
+  const query = document.getElementById("searchInput").value;
+  const el = document.getElementById("results");
+  el.innerHTML = `<div class="loading">Searching live markets<span class="dot"></span><span class="dot"></span><span class="dot"></span></div>`;
+  try {
+    const freshEnough = state.rawMarkets.length && (Date.now() - state.rawMarketsFetchedAt < 5 * 60 * 1000);
+    if (!freshEnough) {
+      state.rawMarkets = await fetchActiveMarkets(400);
+      state.rawMarketsFetchedAt = Date.now();
+    }
+    runSearchAndRender(query);
+  } catch (e) {
+    el.innerHTML = `<div class="error">Couldn't reach Polymarket's API from your browser (${escapeHtml(e.message)}).<br/><br/>
+      This page calls Polymarket's public API directly with no server in between — if their API blocks cross-origin browser requests (CORS), this is the failure mode.</div>`;
+  }
+}
+async function loadCachedIndexIfFresh() {
+  const cached = await storageGet("smart_money_index");
+  if (cached && (Date.now() - cached.builtAt) < INDEX_STALE_HOURS * 3600 * 1000) {
+    state.smartMoneyIndex = cached;
+    updateIndexStatus();
+  }
+}
+function updateIndexStatus() {
+  const statusEl = document.getElementById("indexStatus");
+  if (!state.smartMoneyIndex) {
+    statusEl.textContent = "Smart-money index: not built yet";
+    return;
+  }
+  const ageMins = Math.round((Date.now() - state.smartMoneyIndex.builtAt) / 60000);
+  const ageLabel = ageMins < 60 ? `${ageMins}m ago` : `${Math.round(ageMins / 60)}h ago`;
+  statusEl.textContent = `Smart-money index: ${state.smartMoneyIndex.wallets.length} wallets, built ${ageLabel}`;
+}
+async function onBuildIndex() {
+  const btn = document.getElementById("buildIndexBtn");
+  const track = document.getElementById("progressTrack");
+  const fill = document.getElementById("progressFill");
+  con
