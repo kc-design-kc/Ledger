@@ -174,9 +174,9 @@
   <div class="sort-row">
     <span class="result-count" id="resultCount"></span>
     <select id="sortSelect">
+      <option value="closing" selected>Sort: Closing soon</option>
       <option value="opportunity">Sort: Opportunity</option>
       <option value="liquidity">Sort: Liquidity</option>
-      <option value="closing">Sort: Closing soon</option>
     </select>
   </div>
 
@@ -189,7 +189,6 @@
   Runs entirely in your browser — no server, no bot. Prices from Polymarket's<br/>
   public API. Not financial advice. Verify before acting on anything shown here.
 </footer>
-
 <script>
 const GAMMA_URL = "https://gamma-api.polymarket.com";
 const DATA_URL = "https://data-api.polymarket.com";
@@ -205,7 +204,7 @@ let state = {
   rawMarketsFetchedAt: 0,
   smartMoneyIndex: null,
   activeFilter: "all",
-  sortBy: "opportunity",
+  sortBy: "closing",
 };
 
 async function storageGet(key) {
@@ -250,11 +249,29 @@ function hoursUntil(iso) {
   return (d.getTime() - Date.now()) / 3600000;
 }
 
-async function fetchActiveMarkets(limit = 400) {
-  const url = `${GAMMA_URL}/markets?active=true&closed=false&limit=${limit}`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Gamma API returned ${res.status}`);
-  return res.json();
+async function fetchActiveMarkets(pages = 3, pageSize = 500) {
+  // Pull multiple pages and merge — a single page can be dominated by
+  // long-dated markets depending on Polymarket's default ordering, which
+  // hides near-term opportunities that do exist further in the list.
+  let all = [];
+  for (let i = 0; i < pages; i++) {
+    const offset = i * pageSize;
+    const url = `${GAMMA_URL}/markets?active=true&closed=false&limit=${pageSize}&offset=${offset}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(`Gamma API returned ${res.status}`);
+    const batch = await res.json();
+    if (!batch.length) break; // no more pages
+    all = all.concat(batch);
+    if (batch.length < pageSize) break; // last page was partial, stop
+  }
+  // dedupe by conditionId in case of overlap
+  const seen = new Set();
+  return all.filter(m => {
+    const id = m.conditionId || m.id;
+    if (seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  });
 }
 async function fetchRecentTrades(limit = 500, offset = 0) {
   const url = `${DATA_URL}/trades?limit=${limit}&offset=${offset}`;
@@ -352,6 +369,13 @@ async function buildSmartMoneyIndex(onProgress) {
     }
   }
   return { marketIndex, wallets: top, builtAt: Date.now() };
+}for (const w of top) {
+    for (const mid of w.recentMarketIds) {
+      if (!marketIndex[mid]) marketIndex[mid] = [];
+      marketIndex[mid].push({ wallet: w.wallet, score: w.score });
+    }
+  }
+  return { marketIndex, wallets: top, builtAt: Date.now() };
 }
 
 function passesChipFilter(market, filter, smartHit) {
@@ -404,7 +428,11 @@ function renderResults(items) {
   const el = document.getElementById("results");
   document.getElementById("resultCount").textContent = items.length ? `${items.length} result${items.length === 1 ? "" : "s"}` : "";
   if (!items.length) {
-    el.innerHTML = `<div class="empty">No markets match that search right now. Try a broader keyword or clear the filters above.</div>`;
+    if (state.activeFilter === "smart" && !state.smartMoneyIndex) {
+      el.innerHTML = `<div class="empty">No smart-money index built yet. Tap "Build index" above first, then search again — that scan takes 20-40 seconds since it scores each wallet individually.</div>`;
+    } else {
+      el.innerHTML = `<div class="empty">No markets match that search right now. Try a broader keyword or clear the filters above.</div>`;
+    }
     return;
   }
   el.innerHTML = items.map(({ market, smartHit }) => {
@@ -444,7 +472,7 @@ async function doSearch() {
   try {
     const freshEnough = state.rawMarkets.length && (Date.now() - state.rawMarketsFetchedAt < 5 * 60 * 1000);
     if (!freshEnough) {
-      state.rawMarkets = await fetchActiveMarkets(400);
+      state.rawMarkets = await fetchActiveMarkets(3, 500);
       state.rawMarketsFetchedAt = Date.now();
     }
     runSearchAndRender(query);
@@ -493,7 +521,7 @@ async function onBuildIndex() {
     track.style.display = "none";
   }
 }
-
+  
 document.getElementById("searchBtn").addEventListener("click", doSearch);
 document.getElementById("searchInput").addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
 document.getElementById("buildIndexBtn").addEventListener("click", onBuildIndex);
